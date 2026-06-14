@@ -1,0 +1,137 @@
+spring:
+  application:
+    name: canary-backend
+  profiles:
+    default: local
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+aws:
+  region: ${AWS_REGION:us-east-1}
+  dynamodb:
+    endpoint: ${DYNAMODB_ENDPOINT:}
+    tables:
+      signals: ${CANARY_TABLE_SIGNALS:canary-signals}
+      risk-scores: ${CANARY_TABLE_RISK_SCORES:canary-risk-scores}
+      services: ${CANARY_TABLE_SERVICES:canary-services}
+      alerts: ${CANARY_TABLE_ALERTS:canary-alerts}
+      service-mappings: ${CANARY_TABLE_MAPPINGS:canary-service-mappings}
+
+canary:
+  cors:
+    allowed-origins: ${CANARY_CORS_ORIGINS:http://localhost:5173}
+  jwt:
+    secret: ${CANARY_JWT_SECRET:dev-only-change-me-this-secret-must-be-32+chars-long}
+    ttl-seconds: ${CANARY_JWT_TTL_SECONDS:86400}
+  dashboard:
+    base-url: ${CANARY_DASHBOARD_URL:http://localhost:5173}
+  anthropic:
+    enabled: ${CANARY_ANTHROPIC_ENABLED:false}
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: claude-sonnet-4-6
+  scoring:
+    # Score thresholds (override per tenant in production).
+    threshold-watch: 40
+    threshold-alarm: 70
+  secrets:
+    # In production: SECRETS_BACKEND=aws-secrets-manager
+    backend: ${CANARY_SECRETS_BACKEND:in-memory}
+
+logging:
+  level:
+    root: INFO
+    dev.canary: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  # No database in local profile — repositories are in-memory. Exclude the JPA /
+  # datasource autoconfiguration so the app doesn't try to connect to anything.
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+aws:
+  dynamodb:
+    endpoint: http://localhost:8000
+canary:
+  anthropic:
+    enabled: false
+  scoring:
+    # Score every 20s in local dev so you can watch risk move while testing.
+    initial-delay-ms: 15000
+    interval-ms: 20000
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${CANARY_DB_URL:jdbc:postgresql://localhost:5432/canary}
+    username: ${CANARY_DB_USER:canary}
+    password: ${CANARY_DB_PASSWORD:canary}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate only validates it
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+canary:
+  anthropic:
+    enabled: true
+    api-key: ${ANTHROPIC_API_KEY:}
+  github:
+    token: ${CANARY_GITHUB_TOKEN:}
+  scoring:
+    # Same demo-friendly cadence; raise to 300000 (5 min) for production.
+    initial-delay-ms: 15000
+    interval-ms: 20000
+  # Public base URL used to build webhook URLs and Stripe redirect URLs.
+  public-base-url: ${CANARY_PUBLIC_URL:https://dorsal-reimburse-thinner.ngrok-free.dev}
+  stripe:
+    # Leave api-key blank to run billing in MANUAL mode (no Stripe account needed):
+    # plan changes apply directly, no payment is processed. Set both to enable
+    # real Stripe Checkout (test or live keys).
+    api-key: ${CANARY_STRIPE_API_KEY:}
+    webhook-secret: ${CANARY_STRIPE_WEBHOOK_SECRET:}
+  crypto:
+    # Master key for encrypting webhook secrets at rest (AES-256-GCM). MUST be set
+    # to a strong 32+ char value in production. Blank → insecure dev default.
+    master-key: ${CANARY_CRYPTO_MASTER_KEY:}
+  jwt:
+    # Access-token lifetime stays short; refresh tokens keep users signed in.
+    secret: ${CANARY_JWT_SECRET:dev-only-change-me-this-secret-must-be-32+chars-long}
+    ttl-seconds: ${CANARY_JWT_TTL_SECONDS:3600}
+    refresh-ttl-days: ${CANARY_JWT_REFRESH_TTL_DAYS:30}

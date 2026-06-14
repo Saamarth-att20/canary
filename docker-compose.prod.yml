@@ -1,0 +1,90 @@
+# Canary — production stack for a single host (VPS).
+#
+#   Postgres  ──  Backend (Spring Boot, postgres profile)  ──┐
+#                                                            ├── Caddy (HTTPS, public)
+#   Frontend (static, nginx) ─────────────────────────────────┘
+#
+# Caddy terminates TLS with automatic Let's Encrypt certificates and routes:
+#   /api/*  -> backend:8080
+#   /*      -> frontend:80  (the React SPA)
+#
+# Usage on the server:
+#   1. cp .env.example .env   &&   edit .env  (set real secrets + DOMAIN + EMAIL)
+#   2. docker compose -f docker-compose.prod.yml up -d --build
+#   3. docker compose -f docker-compose.prod.yml logs -f backend   # watch first boot
+#
+# Everything but Caddy stays on the internal network — Postgres and the backend
+# are NOT exposed to the public internet directly.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-canary}
+      POSTGRES_USER: ${DB_USER:-canary}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-canary} -d ${DB_NAME:-canary}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      CANARY_DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-canary}
+      CANARY_DB_USER: ${DB_USER:-canary}
+      CANARY_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      CANARY_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CANARY_CRYPTO_MASTER_KEY: ${CRYPTO_MASTER_KEY:?set CRYPTO_MASTER_KEY in .env}
+      CANARY_PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      # Start clean for a real customer — no fake demo tenant/data.
+      CANARY_SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # Billing: leave blank for manual mode, or set Stripe keys to enable checkout.
+      CANARY_STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+      CANARY_STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Optional: real Claude alert explanations.
+      CANARY_ANTHROPIC_ENABLED: ${ANTHROPIC_ENABLED:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    networks: [internal]
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [frontend, backend]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      TLS_EMAIL: ${TLS_EMAIL:?set TLS_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

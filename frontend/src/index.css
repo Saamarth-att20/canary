@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: dark; }
+
+  * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html, body, #root {
+    height: 100%;
+    background: #0B0E14;
+  }
+
+  body {
+    @apply text-bone font-sans text-sm;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #252C3B; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #323A4D; }
+
+  ::selection { background: #5B8DEF; color: #fff; }
+}
+
+@layer components {
+  /* Card — the core Wiz surface: subtle border, slightly raised bg */
+  .card {
+    @apply bg-ink-900 border border-ink-700 rounded-lg;
+  }
+
+  /* Label — uppercase tiny caption */
+  .label {
+    @apply text-2xs uppercase tracking-wide text-bone-muted font-medium;
+  }
+
+  /* Severity pill — small rounded badge, Wiz style */
+  .pill {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-2xs font-medium;
+  }
+
+  /* Table row hover */
+  .row-hover {
+    @apply hover:bg-ink-850 transition-colors;
+  }
+
+  /* Nav item */
+  .nav-item {
+    @apply flex flex-col items-center gap-1 py-3 text-bone-muted hover:text-bone transition-colors cursor-pointer;
+  }
+
+  .input {
+    @apply w-full bg-ink-800 border border-ink-700 rounded px-3 py-2 text-xs text-bone placeholder:text-bone-muted focus:outline-none focus:border-accent;
+  }
+}
+
+/* Recharts theming */
+.recharts-cartesian-grid line { stroke: rgba(255,255,255,0.05) !important; }
+.recharts-cartesian-axis-tick text {
+  fill: #646E80 !important;
+  font-size: 11px !important;
+}
+.recharts-tooltip-wrapper { outline: none !important; }

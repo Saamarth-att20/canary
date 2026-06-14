@@ -1,0 +1,31 @@
+# Postgres for local development of the `postgres` profile.
+#
+#   docker compose -f docker-compose.postgres.yml up -d
+#
+# Then run the backend with the postgres profile:
+#   cd backend
+#   mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+#
+# Connection (matches application.yml postgres profile defaults):
+#   host=localhost port=5432 db=canary user=canary password=canary
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: canary-postgres
+    environment:
+      POSTGRES_DB: canary
+      POSTGRES_USER: canary
+      POSTGRES_PASSWORD: canary
+    ports:
+      - "5432:5432"
+    volumes:
+      - canary-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U canary -d canary"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  canary-pgdata:

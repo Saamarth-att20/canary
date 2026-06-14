@@ -1,0 +1,53 @@
+# Local dev stack: DynamoDB Local + backend + frontend nginx.
+#
+#   docker compose up         # everything
+#   docker compose up backend # backend + dynamodb only (run frontend with `npm run dev`)
+#
+# Frontend at  http://localhost:5173 (vite) or http://localhost:8081 (nginx container)
+# Backend at   http://localhost:8080
+# DynamoDB at  http://localhost:8000
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    container_name: canary-dynamodb
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "./data"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+    working_dir: /home/dynamodblocal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:8000 > /dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: canary-backend
+    depends_on:
+      dynamodb:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      DYNAMODB_ENDPOINT: http://dynamodb:8000
+      CANARY_CORS_ORIGINS: http://localhost:5173,http://localhost:8081
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: canary-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+
+volumes:
+  dynamodb-data:
